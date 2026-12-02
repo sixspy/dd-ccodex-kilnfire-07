@@ -33,7 +33,7 @@ export function createFiringBoard() {
     template: `
     <div class="panel">
       <h3>窑次看板</h3>
-      <p class="muted">起烧前须接通测温仪空桩与湿度空桩；结束前须完成曲线封存。</p>
+      <p class="muted">起烧前须接通测温仪空桩，且湿度探针齐套（接通且有实时读数，禁缓存顶替）；结束前须完成曲线封存。</p>
       <div class="row">
         <div><label>窑炉ID</label><input type="number" v-model.number="form.kiln_id" /></div>
         <div><label>窑车ID</label><input type="number" v-model.number="form.cart_id" /></div>

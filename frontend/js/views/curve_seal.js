@@ -1,12 +1,13 @@
 import { api } from "../api.js";
 const { ref, onMounted, defineComponent } = Vue;
+const SEAL_KEY = "湿度封存互斥";
 
 export function createCurveSeal() {
   return defineComponent({
     name: "CurveSeal",
     setup() {
       const firingId = ref(2);
-      const data = ref({ points: [], seal: null, shadow_edits: [] });
+      const data = ref({ points: [], seal: null, shadow_edits: [], shadow_seals: [] });
       const point = ref({ minute_offset: 0, temp_c: 25, use_stub: false });
       const msg = ref("");
       async function load() {
@@ -19,14 +20,29 @@ export function createCurveSeal() {
         } catch (e) { msg.value = e.message; }
       }
       async function acquire() {
-        await api("/api/locks/acquire", { method: "POST", body: { lock_key: "curve-seal", ttl_seconds: 180 } });
+        await api("/api/locks/acquire", { method: "POST", body: { lock_key: SEAL_KEY, ttl_seconds: 180 } });
       }
       async function seal() {
+        msg.value = "";
         try {
           await acquire();
-          await api(`/api/curves/${firingId.value}/seal`, { method: "POST", body: { lock_key: "curve-seal" } });
+          await api(`/api/curves/${firingId.value}/seal`, { method: "POST", body: { lock_key: SEAL_KEY } });
           await load();
-        } catch (e) { msg.value = e.message; }
+        } catch (e) {
+          msg.value = e.message;
+          await load();
+        }
+      }
+      async function promote() {
+        msg.value = "";
+        try {
+          await acquire();
+          await api(`/api/curves/${firingId.value}/shadow-seal/promote`, { method: "POST", body: {} });
+          await load();
+        } catch (e) {
+          msg.value = e.message;
+          await load();
+        }
       }
       async function shadow() {
         try {
@@ -35,7 +51,7 @@ export function createCurveSeal() {
         } catch (e) { msg.value = e.message; }
       }
       onMounted(load);
-      return { firingId, data, point, msg, load, addPoint, seal, shadow };
+      return { firingId, data, point, msg, load, addPoint, seal, promote, shadow };
     },
     template: `
     <div class="panel">
@@ -47,9 +63,13 @@ export function createCurveSeal() {
         <div><label>用测温桩</label><select v-model="point.use_stub"><option :value="false">否</option><option :value="true">是</option></select></div>
         <div><label>&nbsp;</label><button class="primary" @click="addPoint">写入测温点</button></div>
         <div><label>&nbsp;</label><button class="ghost" @click="seal">封存曲线</button></div>
+        <div><label>&nbsp;</label><button class="ghost" @click="promote">影子封存升正</button></div>
         <div><label>&nbsp;</label><button class="ghost" @click="shadow">影子改点</button></div>
       </div>
       <p class="tag-bad" v-if="msg">{{ msg }}</p>
+      <p class="tag-bad" v-if="data.shadow_seals && data.shadow_seals.length">
+        湿度探针未通：仅落影子封存意图（{{ data.shadow_seals[0].reason }}），正式封存戳未盖
+      </p>
       <p class="muted" v-if="data.seal">封存戳 {{ data.seal.seal_token }} · 峰温 {{ data.seal.peak_c }}</p>
     </div>
     <div class="panel">

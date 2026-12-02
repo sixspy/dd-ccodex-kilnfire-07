@@ -32,17 +32,33 @@ def list_locks(_user=Depends(auth.current_user)):
 def acquire(body: AcquireIn, user=Depends(auth.current_user)):
     conn = db.connect()
     try:
+        # 抢键与写痕必须同一原子事务；否则两路可无锁双成。
+        conn.execute("BEGIN IMMEDIATE")
         now = datetime.now(timezone.utc)
         holder = db.one(conn, "SELECT * FROM lock_holders WHERE lock_key=?", (body.lock_key,))
-        if holder and holder["holder"] != user["username"]:
-            exp = holder.get("expires_at")
-            if exp and datetime.fromisoformat(exp) > now:
+        exp = holder.get("expires_at") if holder else None
+        live = bool(holder) and bool(exp) and datetime.fromisoformat(exp) > now
+        if live:
+            if holder["holder"] == user["username"]:
+                # 同一持锁人重复取锁只续期，不算争用；不同持锁人一律败方。
+                expires = (now + timedelta(seconds=body.ttl_seconds)).isoformat()
                 conn.execute(
-                    "INSERT INTO contention_traces(lock_key, actor, result, created_at) VALUES (?,?,?,?)",
-                    (body.lock_key, user["username"], "lost", now.isoformat()),
+                    "UPDATE lock_holders SET expires_at=? WHERE lock_key=?",
+                    (expires, body.lock_key),
                 )
                 conn.commit()
-                raise HTTPException(status_code=409, detail="锁被占用")
+                return {
+                    "lock_key": body.lock_key,
+                    "holder": user["username"],
+                    "generation": holder["generation"],
+                    "expires_at": expires,
+                }
+            conn.execute(
+                "INSERT INTO contention_traces(lock_key, actor, result, created_at) VALUES (?,?,?,?)",
+                (body.lock_key, user["username"], "lost", now.isoformat()),
+            )
+            conn.commit()
+            raise HTTPException(status_code=409, detail="锁被占用")
         gen = (holder["generation"] + 1) if holder else 1
         expires = (now + timedelta(seconds=body.ttl_seconds)).isoformat()
         conn.execute(

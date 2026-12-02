@@ -93,7 +93,7 @@ def create_firing(body: FiringIn, user=Depends(auth.current_user)):
 
 @router.post("/{firing_id}/start")
 def start_firing(firing_id: int, user=Depends(auth.current_user)):
-    """起烧要求测温仪空桩已接通；湿度空桩须可读（禁缓存顶替）。"""
+    """起烧要求测温仪空桩已接通；湿度探针须齐套（接通且有读数，禁缓存顶替）。"""
     conn = db.connect()
     try:
         row = db.one(conn, "SELECT * FROM firings WHERE id=?", (firing_id,))
@@ -103,8 +103,11 @@ def start_firing(firing_id: int, user=Depends(auth.current_user)):
             raise HTTPException(status_code=400, detail="当前状态不可起烧")
         if not stubs_thermo.is_connected(conn):
             raise HTTPException(status_code=409, detail="测温仪空桩未接通，禁止起烧")
-        if not stubs_humidity.is_connected(conn):
-            raise HTTPException(status_code=409, detail="湿度空桩未接通，禁止起烧")
+        if not stubs_humidity.probe(conn)["seal_ready"]:
+            raise HTTPException(
+                status_code=stubs_humidity.HUMIDITY_NOT_READY,
+                detail=stubs_humidity.HUMIDITY_NOT_READY_DETAIL + "，禁止起烧",
+            )
         conn.execute("UPDATE firings SET state='firing' WHERE id=?", (firing_id,))
         conn.execute("UPDATE kilns SET status='firing' WHERE id=?", (row["kiln_id"],))
         db.audit(conn, user["username"], "firing.start", f"firing:{firing_id}", {})

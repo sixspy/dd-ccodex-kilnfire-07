@@ -18,6 +18,7 @@ from backend.glaze_svc import router as glaze_router
 from backend.inspect_svc import router as inspect_router
 from backend.kiln_svc import router as kiln_router
 from backend.locks_svc import router as locks_router
+from backend.stubs_humidity import bridge_router as stubs_bridge_router
 from backend.stubs_humidity import router as humidity_router
 from backend.stubs_thermo import router as thermo_router
 from backend.warehouse_svc import router as warehouse_router
@@ -82,6 +83,7 @@ def create_app() -> FastAPI:
     app.include_router(audit_router)
     app.include_router(thermo_router)
     app.include_router(humidity_router)
+    app.include_router(stubs_bridge_router)
 
     app.mount("/assets", StaticFiles(directory=str(FRONTEND)), name="assets")
 

@@ -154,6 +154,14 @@ def init_schema(conn: sqlite3.Connection | None = None) -> None:
           created_at TEXT NOT NULL,
           status TEXT NOT NULL DEFAULT 'pending'
         );
+        CREATE TABLE IF NOT EXISTS shadow_curve_seals (
+          id INTEGER PRIMARY KEY,
+          firing_id INTEGER UNIQUE NOT NULL,
+          payload TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending'
+        );
         CREATE TABLE IF NOT EXISTS shadow_inspect (
           id INTEGER PRIMARY KEY,
           firing_id INTEGER NOT NULL,

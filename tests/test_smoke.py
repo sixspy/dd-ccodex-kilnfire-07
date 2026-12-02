@@ -71,9 +71,10 @@ def test_seal_blocks_point_edit(client):
             headers=h,
             json={"minute_offset": minute, "temp_c": temp},
         )
-    client.post("/api/locks/acquire", headers=h, json={"lock_key": "curve-seal", "ttl_seconds": 60})
-    seal = client.post(f"/api/curves/{fid}/seal", headers=h, json={"lock_key": "curve-seal"})
-    assert seal.status_code == 200
+    # 封存戳分册唯一互斥键（题目 kilnfire-07）：旁路键 curve-seal 不得代持。
+    client.post("/api/locks/acquire", headers=h, json={"lock_key": "湿度封存互斥", "ttl_seconds": 60})
+    seal = client.post(f"/api/curves/{fid}/seal", headers=h, json={"lock_key": "湿度封存互斥"})
+    assert seal.status_code == 200, seal.text
     blocked = client.post(
         f"/api/curves/{fid}/points",
         headers=h,
